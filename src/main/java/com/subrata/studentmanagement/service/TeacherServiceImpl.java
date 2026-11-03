@@ -31,7 +31,8 @@ public class TeacherServiceImpl implements TeacherService {
     // ============================================================
     @Override
     public TeacherResponseDTO createTeacher(TeacherRequestDTO request) {
-        if (teacherRepository.existsByEmail(request.email())) {
+        String normalizedEmail = normalizeEmail(request.email());
+        if (teacherRepository.existsByEmail(normalizedEmail)) {
             throw new TeacherEmailAlreadyExistsException(
                     "Teacher email already exists"
             );
@@ -81,7 +82,8 @@ public class TeacherServiceImpl implements TeacherService {
             TeacherRequestDTO request
     ) {
         Teacher teacher = findTeacherById(id);
-        teacherRepository.findByEmail(request.email())
+        String normalizedEmail = normalizeEmail(request.email());
+        teacherRepository.findByEmail(normalizedEmail)
                 .ifPresent(existingTeacher -> {
                     if (!existingTeacher.getId().equals(id)) {
                         throw new TeacherEmailAlreadyExistsException(
@@ -135,6 +137,12 @@ public class TeacherServiceImpl implements TeacherService {
                 );
     }
     // ============================================================
+    // EMAIL NORMALIZATION
+    // ============================================================
+    private String normalizeEmail(String email) {
+        return email.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+    // ============================================================
     // UPDATE ENTITY FIELDS
     // ============================================================
     private void updateTeacherFields(
@@ -142,7 +150,7 @@ public class TeacherServiceImpl implements TeacherService {
             TeacherRequestDTO request
     ) {
         teacher.setName(request.name().trim());
-        teacher.setEmail(request.email().trim().toLowerCase());
+        teacher.setEmail(normalizeEmail(request.email()));
         teacher.setPhone(request.phone());
         teacher.setSubject(request.subject().trim());
         teacher.setQualification(

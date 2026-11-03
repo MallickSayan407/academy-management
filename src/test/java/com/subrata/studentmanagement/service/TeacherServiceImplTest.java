@@ -87,7 +87,7 @@ class TeacherServiceImplTest {
                 LocalDate.of(2024, 1, 10),
                 " Science "
         );
-        when(teacherRepository.existsByEmail("  RAHUL@EXAMPLE.COM  "))
+        when(teacherRepository.existsByEmail("rahul@example.com"))
                 .thenReturn(false);
         when(teacherRepository.save(any(Teacher.class)))
                 .thenAnswer(invocation -> {
