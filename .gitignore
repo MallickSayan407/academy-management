@@ -71,3 +71,21 @@ application-prod.properties
 
 # Postman local workspace metadata
 .postman/
+
+# Compiled IDE output
+/bin/
+# Local backups - keep these files on this machine, not in Git
+/backups/
+/password-feature-backup_*/
+# Backup copies created during development
+**/*.backup
+**/*.backup_*
+**/*.bak
+**/*.bom-backup
+**/*.before-*
+# Local database dump
+/student_management_backup_*.sql
+
+# Local diagnostic files - do not commit
+/check-student-account.sql
+/t *

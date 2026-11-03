@@ -1,5 +1,8 @@
 package com.subrata.studentmanagement.controller;
 
+import org.springframework.security.test.context.support.WithMockUser;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.subrata.studentmanagement.dto.PageResponseDTO;
 import com.subrata.studentmanagement.dto.StudentRequestDTO;
@@ -35,6 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(StudentController.class)
 @Import(com.subrata.studentmanagement.exception.GlobalExceptionHandler.class)
+@WithMockUser(roles = "ADMIN")
 class StudentControllerTest {
 
     @Autowired
@@ -74,7 +78,7 @@ class StudentControllerTest {
                 .thenReturn(response);
 
         mockMvc.perform(
-                        post("/api/students")
+                        post("/api/students").with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(request))
                 )
@@ -105,7 +109,7 @@ class StudentControllerTest {
         );
 
         mockMvc.perform(
-                        post("/api/students")
+                        post("/api/students").with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(request))
                 )
@@ -135,7 +139,7 @@ class StudentControllerTest {
         );
 
         mockMvc.perform(
-                        post("/api/students")
+                        post("/api/students").with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(request))
                 )
@@ -168,7 +172,7 @@ class StudentControllerTest {
                 );
 
         mockMvc.perform(
-                        post("/api/students")
+                        post("/api/students").with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(request))
                 )
@@ -419,7 +423,7 @@ class StudentControllerTest {
         )).thenReturn(response);
 
         mockMvc.perform(
-                        put("/api/students/4")
+                        put("/api/students/4").with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(request))
                 )
@@ -457,7 +461,7 @@ class StudentControllerTest {
         );
 
         mockMvc.perform(
-                        put("/api/students/999")
+                        put("/api/students/999").with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(request))
                 )
@@ -478,7 +482,7 @@ class StudentControllerTest {
                 .deleteStudent(4L);
 
         mockMvc.perform(
-                        delete("/api/students/4")
+                        delete("/api/students/4").with(csrf())
                 )
                 .andExpect(status().isNoContent());
     }
@@ -500,7 +504,7 @@ class StudentControllerTest {
                 .deleteStudent(999L);
 
         mockMvc.perform(
-                        delete("/api/students/999")
+                        delete("/api/students/999").with(csrf())
                 )
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message")
