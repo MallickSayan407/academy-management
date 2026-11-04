@@ -29,4 +29,12 @@ public record TeacherRequestDTO(
         @Size(max = 100, message = "Department cannot exceed 100 characters")
         String department
 ) {
+    public TeacherRequestDTO {
+        if (phone != null) {
+            phone = phone.trim();
+            if (phone.isEmpty()) {
+                phone = null;
+            }
+        }
+    }
 }

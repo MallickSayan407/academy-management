@@ -142,6 +142,12 @@ public class TeacherServiceImpl implements TeacherService {
     private String normalizeEmail(String email) {
         return email.trim().toLowerCase(java.util.Locale.ROOT);
     }
+    private String normalizePhone(String phone) {
+        if (phone == null || phone.isBlank()) {
+            return null;
+        }
+        return phone.trim();
+    }
     // ============================================================
     // UPDATE ENTITY FIELDS
     // ============================================================
@@ -151,7 +157,7 @@ public class TeacherServiceImpl implements TeacherService {
     ) {
         teacher.setName(request.name().trim());
         teacher.setEmail(normalizeEmail(request.email()));
-        teacher.setPhone(request.phone());
+        teacher.setPhone(normalizePhone(request.phone()));
         teacher.setSubject(request.subject().trim());
         teacher.setQualification(
                 request.qualification() == null

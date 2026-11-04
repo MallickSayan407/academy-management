@@ -108,6 +108,41 @@ class AdminTeacherControllerTest {
         );
     }
     @Test
+    void adminShouldCreateTeacherWithoutPhoneNumber() throws Exception {
+        TeacherResponseDTO response = new TeacherResponseDTO(
+                1L,
+                "Test Teacher",
+                "teacher@example.com",
+                null,
+                "Mathematics",
+                "M.Sc Mathematics",
+                LocalDate.of(2024, 1, 10),
+                "Science",
+                true
+        );
+        when(teacherService.createTeacher(any(TeacherRequestDTO.class)))
+                .thenReturn(response);
+        String jsonWithoutPhone = """
+                {
+                    "name": "Test Teacher",
+                    "email": "teacher@example.com",
+                    "subject": "Mathematics",
+                    "qualification": "M.Sc Mathematics",
+                    "joiningDate": "2024-01-10",
+                    "department": "Science"
+                }
+                """;
+        mockMvc.perform(post("/api/admin/teachers")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonWithoutPhone))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.phone").doesNotExist());
+        verify(teacherService).createTeacher(
+                any(TeacherRequestDTO.class)
+        );
+    }
+    @Test
     void adminShouldRetrieveAllTeachers() throws Exception {
         Page<TeacherResponseDTO> teacherPage = new PageImpl<>(
                 List.of(sampleTeacher())

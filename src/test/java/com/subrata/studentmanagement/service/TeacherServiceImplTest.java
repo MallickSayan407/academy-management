@@ -115,6 +115,54 @@ class TeacherServiceImplTest {
         );
         verify(teacherRepository, never()).save(any(Teacher.class));
     }
+    @Test
+    void createTeacher_shouldAllowMissingPhoneNumber() {
+        TeacherRequestDTO input = new TeacherRequestDTO(
+                "Rahul Kumar",
+                "rahul@example.com",
+                null,
+                "Mathematics",
+                "M.Sc.",
+                LocalDate.of(2024, 1, 10),
+                "Science"
+        );
+        when(teacherRepository.existsByEmail(input.email()))
+                .thenReturn(false);
+        when(teacherRepository.save(any(Teacher.class)))
+                .thenAnswer(invocation -> {
+                    Teacher saved = invocation.getArgument(0);
+                    saved.setId(4L);
+                    return saved;
+                });
+        TeacherResponseDTO response = teacherService.createTeacher(input);
+        assertNull(response.phone());
+        verify(teacherRepository).save(argThat(
+                saved -> saved.getPhone() == null
+        ));
+    }
+    @Test
+    void updateTeacher_shouldConvertBlankPhoneToNull() {
+        TeacherRequestDTO updateDTO = new TeacherRequestDTO(
+                "Rahul Kumar",
+                "rahul@example.com",
+                "   ",
+                "Physics",
+                "M.Sc. Physics",
+                LocalDate.of(2024, 1, 10),
+                "Science"
+        );
+        when(teacherRepository.findById(4L))
+                .thenReturn(Optional.of(teacher));
+        when(teacherRepository.findByEmail("rahul@example.com"))
+                .thenReturn(Optional.of(teacher));
+        when(teacherRepository.save(any(Teacher.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        TeacherResponseDTO response =
+                teacherService.updateTeacher(4L, updateDTO);
+        assertNull(response.phone());
+        assertNull(teacher.getPhone());
+        verify(teacherRepository).save(teacher);
+    }
     // ============================================================
     // GET ALL TEACHERS
     // ============================================================
