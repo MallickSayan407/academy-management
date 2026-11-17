@@ -2,6 +2,7 @@ package com.subrata.studentmanagement.service;
 import com.subrata.studentmanagement.dto.StudentResponseDTO;
 import com.subrata.studentmanagement.entity.Role;
 import com.subrata.studentmanagement.entity.Student;
+import com.subrata.studentmanagement.entity.Teacher;
 import com.subrata.studentmanagement.entity.UserAccount;
 import com.subrata.studentmanagement.exception.AccountLinkConflictException;
 import com.subrata.studentmanagement.exception.AccountRoleException;
@@ -107,6 +108,20 @@ class StudentAccountServiceTest {
         verify(userAccountRepository, never()).save(any(UserAccount.class));
     }
     @Test
+    void linkStudentAccountShouldRejectAccountAlreadyLinkedToTeacher() {
+        Teacher linkedTeacher = new Teacher();
+        linkedTeacher.setId(41L);
+        studentAccount.setTeacher(linkedTeacher);
+        when(userAccountRepository.findByLoginId("student01"))
+                .thenReturn(Optional.of(studentAccount));
+        assertThrows(
+                AccountLinkConflictException.class,
+                () -> studentAccountService.linkStudentAccount("student01", 1L)
+        );
+        verifyNoInteractions(studentRepository);
+        verify(userAccountRepository, never()).save(any(UserAccount.class));
+    }
+        @Test
     void linkStudentAccountShouldRejectAlreadyLinkedSameStudent() {
         studentAccount.setStudent(student);
         when(userAccountRepository.findByLoginId("student01"))

@@ -7,7 +7,6 @@ import com.subrata.studentmanagement.service.AttendanceService;
 import jakarta.validation.Valid;
 
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -24,15 +23,13 @@ public class AdminAttendanceController {
         this.attendanceService = attendanceService;
     }
 
-    @PostMapping
-    public AttendanceResponse recordAttendance(
-            @Valid @RequestBody AttendanceRequest request,
-            Authentication authentication) {
-
-        return attendanceService.recordAttendance(
-                request,
-                authentication.getName(),
-                com.subrata.studentmanagement.entity.Role.ADMIN);
+    @PutMapping("/{attendanceId}")
+    public AttendanceResponse updateAttendance(
+            @PathVariable Long attendanceId,
+            @Valid @RequestBody AttendanceRequest request) {
+        return attendanceService.updateAttendance(
+                attendanceId,
+                request);
     }
 
     @GetMapping

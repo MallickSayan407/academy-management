@@ -1,10 +1,15 @@
 package com.subrata.studentmanagement.service;
 import com.subrata.studentmanagement.dto.TeacherRequestDTO;
 import com.subrata.studentmanagement.dto.TeacherResponseDTO;
+import com.subrata.studentmanagement.entity.Department;
 import com.subrata.studentmanagement.entity.Teacher;
 import com.subrata.studentmanagement.entity.UserAccount;
+import com.subrata.studentmanagement.exception.DepartmentNotFoundException;
 import com.subrata.studentmanagement.exception.TeacherEmailAlreadyExistsException;
 import com.subrata.studentmanagement.exception.TeacherNotFoundException;
+import com.subrata.studentmanagement.repository.AcademicGroupRepository;
+import com.subrata.studentmanagement.repository.AcademicGroupSubjectRepository;
+import com.subrata.studentmanagement.repository.DepartmentRepository;
 import com.subrata.studentmanagement.repository.TeacherRepository;
 import com.subrata.studentmanagement.repository.UserAccountRepository;
 import org.springframework.data.domain.Page;
@@ -14,21 +19,28 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
+import java.util.Locale;
 @Service
 @Transactional
 public class TeacherServiceImpl implements TeacherService {
     private final TeacherRepository teacherRepository;
     private final UserAccountRepository userAccountRepository;
+    private final DepartmentRepository departmentRepository;
+    private final AcademicGroupRepository academicGroupRepository;
+    private final AcademicGroupSubjectRepository academicGroupSubjectRepository;
     public TeacherServiceImpl(
             TeacherRepository teacherRepository,
-            UserAccountRepository userAccountRepository
+            UserAccountRepository userAccountRepository,
+            DepartmentRepository departmentRepository,
+            AcademicGroupRepository academicGroupRepository,
+            AcademicGroupSubjectRepository academicGroupSubjectRepository
     ) {
         this.teacherRepository = teacherRepository;
         this.userAccountRepository = userAccountRepository;
+        this.departmentRepository = departmentRepository;
+        this.academicGroupRepository = academicGroupRepository;
+        this.academicGroupSubjectRepository = academicGroupSubjectRepository;
     }
-    // ============================================================
-    // CREATE TEACHER
-    // ============================================================
     @Override
     public TeacherResponseDTO createTeacher(TeacherRequestDTO request) {
         String normalizedEmail = normalizeEmail(request.email());
@@ -42,9 +54,6 @@ public class TeacherServiceImpl implements TeacherService {
         Teacher savedTeacher = teacherRepository.save(teacher);
         return convertToResponseDTO(savedTeacher);
     }
-    // ============================================================
-    // GET ALL TEACHERS - PAGINATION + SORTING
-    // ============================================================
     @Override
     @Transactional(readOnly = true)
     public Page<TeacherResponseDTO> getAllTeachers(
@@ -64,24 +73,17 @@ public class TeacherServiceImpl implements TeacherService {
         return teacherRepository.findAll(pageable)
                 .map(this::convertToResponseDTO);
     }
-    // ============================================================
-    // GET TEACHER BY ID
-    // ============================================================
     @Override
     @Transactional(readOnly = true)
     public TeacherResponseDTO getTeacherById(Long id) {
-        Teacher teacher = findTeacherById(id);
-        return convertToResponseDTO(teacher);
+        return convertToResponseDTO(findTeacherById(id));
     }
-    // ============================================================
-    // UPDATE TEACHER
-    // ============================================================
     @Override
     public TeacherResponseDTO updateTeacher(
             Long id,
             TeacherRequestDTO request
     ) {
-        Teacher teacher = findTeacherById(id);
+        Teacher teacher = findTeacherByIdForUpdate(id);
         String normalizedEmail = normalizeEmail(request.email());
         teacherRepository.findByEmail(normalizedEmail)
                 .ifPresent(existingTeacher -> {
@@ -95,22 +97,40 @@ public class TeacherServiceImpl implements TeacherService {
         Teacher updatedTeacher = teacherRepository.save(teacher);
         return convertToResponseDTO(updatedTeacher);
     }
-    // ============================================================
-    // ACTIVATE / DEACTIVATE TEACHER
-    // ============================================================
     @Override
     public TeacherResponseDTO updateTeacherStatus(
             Long id,
             boolean active
     ) {
-        Teacher teacher = findTeacherById(id);
+        if (id == null || id <= 0) {
+            throw new IllegalArgumentException(
+                    "Teacher ID must be greater than 0"
+            );
+        }
+        Teacher teacher = teacherRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new TeacherNotFoundException(
+                        "Teacher with ID " + id + " not found"
+                ));
+        if (!active) {
+            if (academicGroupRepository
+                    .existsByClassTeacherIdAndActiveTrue(id)) {
+                throw new IllegalArgumentException(
+                        "The teacher cannot be deactivated while assigned "
+                                + "as class teacher to an active academic group."
+                );
+            }
+            if (academicGroupSubjectRepository
+                    .existsByTeacher_IdAndActiveTrue(id)) {
+                throw new IllegalArgumentException(
+                        "The teacher cannot be deactivated while active "
+                                + "subject offerings are assigned."
+                );
+            }
+        }
         teacher.setActive(active);
         Teacher updatedTeacher = teacherRepository.save(teacher);
-        // --------------------------------------------------------
-        // SECURITY RULE:
-        // Deactivating a Teacher disables the linked login account.
-        // Reactivating a Teacher does NOT automatically enable it.
-        // --------------------------------------------------------
+        // Deactivating a teacher disables the linked login account.
+        // Reactivation does not automatically enable that account.
         if (!active) {
             userAccountRepository.findByTeacher_Id(id)
                     .ifPresent(account -> {
@@ -120,9 +140,19 @@ public class TeacherServiceImpl implements TeacherService {
         }
         return convertToResponseDTO(updatedTeacher);
     }
-    // ============================================================
-    // FIND TEACHER BY ID
-    // ============================================================
+    private Teacher findTeacherByIdForUpdate(Long id) {
+        if (id == null || id <= 0) {
+            throw new IllegalArgumentException(
+                    "Teacher ID must be greater than 0"
+            );
+        }
+        return teacherRepository.findByIdForUpdate(id)
+                .orElseThrow(() ->
+                        new TeacherNotFoundException(
+                                "Teacher with ID " + id + " not found"
+                        )
+                );
+    }
     private Teacher findTeacherById(Long id) {
         if (id == null || id <= 0) {
             throw new IllegalArgumentException(
@@ -136,11 +166,69 @@ public class TeacherServiceImpl implements TeacherService {
                         )
                 );
     }
-    // ============================================================
-    // EMAIL NORMALIZATION
-    // ============================================================
-    private String normalizeEmail(String email) {
-        return email.trim().toLowerCase(java.util.Locale.ROOT);
+    private Department findActiveDepartment(String departmentCode) {
+        if (departmentCode == null || departmentCode.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Teacher department is required"
+            );
+        }
+        String normalizedCode = departmentCode.trim();
+        Department department = departmentRepository
+                .findByDepartmentCodeIgnoreCase(normalizedCode)
+                .orElseThrow(() ->
+                        new DepartmentNotFoundException(
+                                "Department not found: " + normalizedCode
+                        )
+                );
+        if (!department.isActive()) {
+            throw new IllegalArgumentException(
+                    "Cannot assign a teacher to an inactive department"
+            );
+        }
+        return department;
+    }
+    private void validateDepartmentChange(
+            Teacher teacher,
+            Department newDepartment
+    ) {
+        Department currentDepartment = teacher.getDepartmentRecord();
+        // No existing relationship, or no actual department change.
+        if (currentDepartment == null
+                || currentDepartment.getId().equals(newDepartment.getId())) {
+            return;
+        }
+        Long teacherId = teacher.getId();
+        if (teacherId == null) {
+            return;
+        }
+        academicGroupRepository.findByClassTeacherId(teacherId)
+                .ifPresent(group -> {
+                    if (!group.getDepartment().getId()
+                            .equals(newDepartment.getId())) {
+                        throw new IllegalArgumentException(
+                                "Cannot change teacher department while the teacher is assigned as a class teacher to another department"
+                        );
+                    }
+                });
+        boolean hasConflictingSubjectOffering =
+                academicGroupSubjectRepository
+                        .findByTeacher_IdAndActiveTrueOrderByAcademicGroup_IdAsc(
+                                teacherId
+                        )
+                        .stream()
+                        .anyMatch(offering ->
+                                !offering.getAcademicGroup()
+                                        .getDepartment()
+                                        .getId()
+                                        .equals(newDepartment.getId())
+                        );
+        if (hasConflictingSubjectOffering) {
+            throw new IllegalArgumentException(
+                    "Cannot change teacher department while the teacher has active subject offerings in another department"
+            );
+        }
+    }    private String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
     private String normalizePhone(String phone) {
         if (phone == null || phone.isBlank()) {
@@ -148,13 +236,12 @@ public class TeacherServiceImpl implements TeacherService {
         }
         return phone.trim();
     }
-    // ============================================================
-    // UPDATE ENTITY FIELDS
-    // ============================================================
     private void updateTeacherFields(
             Teacher teacher,
             TeacherRequestDTO request
     ) {
+        Department department = findActiveDepartment(request.department());
+        validateDepartmentChange(teacher, department);
         teacher.setName(request.name().trim());
         teacher.setEmail(normalizeEmail(request.email()));
         teacher.setPhone(normalizePhone(request.phone()));
@@ -165,11 +252,10 @@ public class TeacherServiceImpl implements TeacherService {
                         : request.qualification().trim()
         );
         teacher.setJoiningDate(request.joiningDate());
-        teacher.setDepartment(request.department().trim());
+        // Preserve the existing API field while maintaining the FK relation.
+        teacher.setDepartment(department.getDepartmentCode());
+        teacher.setDepartmentRecord(department);
     }
-    // ============================================================
-    // PAGINATION VALIDATION
-    // ============================================================
     private void validatePagination(int page, int size) {
         if (page < 0) {
             throw new IllegalArgumentException(
@@ -187,9 +273,6 @@ public class TeacherServiceImpl implements TeacherService {
             );
         }
     }
-    // ============================================================
-    // SORT VALIDATION
-    // ============================================================
     private void validateSort(String sortBy, String direction) {
         List<String> allowedSortFields = List.of(
                 "id",
@@ -212,9 +295,6 @@ public class TeacherServiceImpl implements TeacherService {
             );
         }
     }
-    // ============================================================
-    // CREATE PAGEABLE
-    // ============================================================
     private Pageable createPageable(
             int page,
             int size,
@@ -226,9 +306,6 @@ public class TeacherServiceImpl implements TeacherService {
                 : Sort.by(sortBy).ascending();
         return PageRequest.of(page, size, sort);
     }
-    // ============================================================
-    // ENTITY -> RESPONSE DTO
-    // ============================================================
     private TeacherResponseDTO convertToResponseDTO(Teacher teacher) {
         return new TeacherResponseDTO(
                 teacher.getId(),

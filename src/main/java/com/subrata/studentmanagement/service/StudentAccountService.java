@@ -93,6 +93,10 @@ public class StudentAccountService {
             throw new AccountRoleException(
                     "Only STUDENT accounts can be linked to student records");
         }
+        if (account.getTeacher() != null) {
+            throw new AccountLinkConflictException(
+                    "This account is already linked to a teacher");
+        }
         if (account.getStudent() != null) {
             if (account.getStudent().getId().equals(studentId)) {
                 throw new AccountLinkConflictException(

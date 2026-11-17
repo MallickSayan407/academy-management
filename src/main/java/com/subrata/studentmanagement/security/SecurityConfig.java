@@ -139,9 +139,10 @@ public class SecurityConfig {
                     .requestMatchers("/api/student/**")
                     .hasRole("STUDENT")
 
-                    // Shared student management access
+                    // Global student management is ADMIN-only.
+                    // Teachers use their separately scoped group APIs.
                     .requestMatchers("/api/students/**")
-                    .hasAnyRole("ADMIN", "TEACHER")
+                    .hasRole("ADMIN")
 
                     // Everything else requires authentication
                     .anyRequest().authenticated()

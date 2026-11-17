@@ -1,11 +1,17 @@
 package com.subrata.studentmanagement.service;
 import com.subrata.studentmanagement.dto.TeacherRequestDTO;
 import com.subrata.studentmanagement.dto.TeacherResponseDTO;
+import com.subrata.studentmanagement.entity.AcademicGroup;
+import com.subrata.studentmanagement.entity.AcademicGroupSubject;
+import com.subrata.studentmanagement.entity.Department;
 import com.subrata.studentmanagement.entity.Role;
 import com.subrata.studentmanagement.entity.Teacher;
 import com.subrata.studentmanagement.entity.UserAccount;
 import com.subrata.studentmanagement.exception.TeacherEmailAlreadyExistsException;
 import com.subrata.studentmanagement.exception.TeacherNotFoundException;
+import com.subrata.studentmanagement.repository.AcademicGroupRepository;
+import com.subrata.studentmanagement.repository.AcademicGroupSubjectRepository;
+import com.subrata.studentmanagement.repository.DepartmentRepository;
 import com.subrata.studentmanagement.repository.TeacherRepository;
 import com.subrata.studentmanagement.repository.UserAccountRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,12 +35,28 @@ class TeacherServiceImplTest {
     private TeacherRepository teacherRepository;
     @Mock
     private UserAccountRepository userAccountRepository;
+    @Mock
+    private DepartmentRepository departmentRepository;
+    @Mock
+    private AcademicGroupRepository academicGroupRepository;
+    @Mock
+    private AcademicGroupSubjectRepository academicGroupSubjectRepository;
     @InjectMocks
     private TeacherServiceImpl teacherService;
     private Teacher teacher;
+    private Department department;
     private TeacherRequestDTO requestDTO;
     @BeforeEach
     void setUp() {
+        department = new Department();
+        department.setId(2L);
+        department.setDepartmentCode("Science");
+        department.setDepartmentName("Science");
+        department.setActive(true);
+
+        lenient().when(departmentRepository.findByDepartmentCodeIgnoreCase("Science"))
+                .thenReturn(Optional.of(department));
+
         teacher = new Teacher();
         teacher.setId(4L);
         teacher.setName("Rahul Kumar");
@@ -44,6 +66,7 @@ class TeacherServiceImplTest {
         teacher.setQualification("M.Sc.");
         teacher.setJoiningDate(LocalDate.of(2024, 1, 10));
         teacher.setDepartment("Science");
+        teacher.setDepartmentRecord(department);
         teacher.setActive(true);
         requestDTO = new TeacherRequestDTO(
                 "Rahul Kumar",
@@ -151,7 +174,7 @@ class TeacherServiceImplTest {
                 LocalDate.of(2024, 1, 10),
                 "Science"
         );
-        when(teacherRepository.findById(4L))
+        when(teacherRepository.findByIdForUpdate(4L))
                 .thenReturn(Optional.of(teacher));
         when(teacherRepository.findByEmail("rahul@example.com"))
                 .thenReturn(Optional.of(teacher));
@@ -291,7 +314,7 @@ class TeacherServiceImplTest {
                 LocalDate.of(2024, 1, 10),
                 "Science"
         );
-        when(teacherRepository.findById(4L))
+        when(teacherRepository.findByIdForUpdate(4L))
                 .thenReturn(Optional.of(teacher));
         when(teacherRepository.findByEmail("rahul@example.com"))
                 .thenReturn(Optional.of(teacher));
@@ -318,7 +341,7 @@ class TeacherServiceImplTest {
                 LocalDate.of(2024, 1, 10),
                 "Science"
         );
-        when(teacherRepository.findById(4L))
+        when(teacherRepository.findByIdForUpdate(4L))
                 .thenReturn(Optional.of(teacher));
         when(teacherRepository.findByEmail("another@example.com"))
                 .thenReturn(Optional.of(anotherTeacher));
@@ -330,7 +353,7 @@ class TeacherServiceImplTest {
     }
     @Test
     void updateTeacher_shouldThrowWhenTeacherDoesNotExist() {
-        when(teacherRepository.findById(999L))
+        when(teacherRepository.findByIdForUpdate(999L))
                 .thenReturn(Optional.empty());
         assertThrows(
                 TeacherNotFoundException.class,
@@ -348,7 +371,7 @@ class TeacherServiceImplTest {
                 "test-password-hash",
                 Role.TEACHER
         );
-        when(teacherRepository.findById(4L))
+        when(teacherRepository.findByIdForUpdate(4L))
                 .thenReturn(Optional.of(teacher));
         when(teacherRepository.save(any(Teacher.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -364,7 +387,7 @@ class TeacherServiceImplTest {
     }
     @Test
     void updateTeacherStatus_shouldNotSaveAccountWhenNoAccountIsLinked() {
-        when(teacherRepository.findById(4L))
+        when(teacherRepository.findByIdForUpdate(4L))
                 .thenReturn(Optional.of(teacher));
         when(teacherRepository.save(any(Teacher.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -376,7 +399,36 @@ class TeacherServiceImplTest {
         verify(userAccountRepository).findByTeacher_Id(4L);
         verify(userAccountRepository, never()).save(any(UserAccount.class));
     }
-    // ============================================================
+    @Test
+    void updateTeacherStatus_shouldRejectDeactivationWhenClassTeacherOfActiveGroup() {
+        when(teacherRepository.findByIdForUpdate(4L))
+                .thenReturn(Optional.of(teacher));
+        when(academicGroupRepository.existsByClassTeacherIdAndActiveTrue(4L))
+                .thenReturn(true);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> teacherService.updateTeacherStatus(4L, false)
+        );
+        verify(teacherRepository, never()).save(any(Teacher.class));
+        verifyNoInteractions(userAccountRepository);
+        verify(academicGroupSubjectRepository, never())
+                .existsByTeacher_IdAndActiveTrue(anyLong());
+    }
+    @Test
+    void updateTeacherStatus_shouldRejectDeactivationWhenActiveSubjectOfferingsExist() {
+        when(teacherRepository.findByIdForUpdate(4L))
+                .thenReturn(Optional.of(teacher));
+        when(academicGroupRepository.existsByClassTeacherIdAndActiveTrue(4L))
+                .thenReturn(false);
+        when(academicGroupSubjectRepository.existsByTeacher_IdAndActiveTrue(4L))
+                .thenReturn(true);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> teacherService.updateTeacherStatus(4L, false)
+        );
+        verify(teacherRepository, never()).save(any(Teacher.class));
+        verifyNoInteractions(userAccountRepository);
+    }    // ============================================================
     // REACTIVATE TEACHER
     // ============================================================
     @Test
@@ -388,7 +440,7 @@ class TeacherServiceImplTest {
                 Role.TEACHER
         );
         account.setEnabled(false);
-        when(teacherRepository.findById(4L))
+        when(teacherRepository.findByIdForUpdate(4L))
                 .thenReturn(Optional.of(teacher));
         when(teacherRepository.save(any(Teacher.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -401,7 +453,7 @@ class TeacherServiceImplTest {
     }
     @Test
     void updateTeacherStatus_shouldThrowWhenTeacherDoesNotExist() {
-        when(teacherRepository.findById(999L))
+        when(teacherRepository.findByIdForUpdate(999L))
                 .thenReturn(Optional.empty());
         assertThrows(
                 TeacherNotFoundException.class,

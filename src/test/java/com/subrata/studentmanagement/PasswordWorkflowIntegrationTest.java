@@ -2,7 +2,9 @@ package com.subrata.studentmanagement;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.subrata.studentmanagement.entity.Role;
+import com.subrata.studentmanagement.entity.Teacher;
 import com.subrata.studentmanagement.entity.UserAccount;
+import com.subrata.studentmanagement.repository.TeacherRepository;
 import com.subrata.studentmanagement.repository.UserAccountRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,10 +41,21 @@ class PasswordWorkflowIntegrationTest {
     @Autowired
     private UserAccountRepository userAccountRepository;
     @Autowired
+    private TeacherRepository teacherRepository;
+    @Autowired
     private PasswordEncoder passwordEncoder;
     @BeforeEach
     void createIsolatedTestAccounts() {
         userAccountRepository.deleteAll();
+        Teacher teacherProfile = teacherRepository
+                .findByEmail("password-workflow-teacher@example.com")
+                .orElseGet(Teacher::new);
+        teacherProfile.setName("Password Workflow Test Teacher");
+        teacherProfile.setEmail("password-workflow-teacher@example.com");
+        teacherProfile.setSubject("Computer Science");
+        teacherProfile.setDepartment("CSE");
+        teacherProfile.setActive(true);
+        teacherProfile = teacherRepository.save(teacherProfile);
         UserAccount admin = new UserAccount(
                 ADMIN_LOGIN,
                 passwordEncoder.encode(ADMIN_PASSWORD),
@@ -53,6 +66,7 @@ class PasswordWorkflowIntegrationTest {
                 passwordEncoder.encode(OLD_TEACHER_PASSWORD),
                 Role.TEACHER
         );
+        teacher.setTeacher(teacherProfile);
         userAccountRepository.save(admin);
         userAccountRepository.save(teacher);
     }
@@ -180,11 +194,16 @@ class PasswordWorkflowIntegrationTest {
                         .getRequest()
                         .getSession(false);
         assertNotNull(newTeacherSession);
-        // 10. Teacher can now access shared student management APIs
+        // 10. Teacher can access their own profile after changing the password.
+        mockMvc.perform(
+                        get("/api/teacher/me")
+                                .session(newTeacherSession))
+                .andExpect(status().isOk());
+        // Student management remains restricted to administrators.
         mockMvc.perform(
                         get("/api/students")
                                 .session(newTeacherSession))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden());
     }
     @Test
     void existingTeacherSessionMustBeBlockedAfterAdminPasswordReset()
@@ -207,9 +226,9 @@ class PasswordWorkflowIntegrationTest {
                         .getRequest()
                         .getSession(false);
         assertNotNull(teacherSession);
-        // 2. Confirm that the teacher can access the API.
+        // 2. Confirm that the teacher can access their own profile.
         mockMvc.perform(
-                        get("/api/students")
+                        get("/api/teacher/me")
                                 .session(teacherSession))
                 .andExpect(status().isOk());
         // 3. Admin logs in using a separate session.
@@ -236,9 +255,9 @@ class PasswordWorkflowIntegrationTest {
                                 .session(adminSession)
                                 .with(csrf()))
                 .andExpect(status().isOk());
-        // 5. The old teacher session must now be blocked.
+        // 5. The old teacher session must now be blocked by the password-reset requirement.
         mockMvc.perform(
-                        get("/api/students")
+                        get("/api/teacher/me")
                                 .session(teacherSession))
                 .andExpect(status().isForbidden());
     }

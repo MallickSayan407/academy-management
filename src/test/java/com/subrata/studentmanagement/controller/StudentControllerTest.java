@@ -10,6 +10,10 @@ import com.subrata.studentmanagement.dto.StudentResponseDTO;
 import com.subrata.studentmanagement.exception.EmailAlreadyExistsException;
 import com.subrata.studentmanagement.exception.StudentNotFoundException;
 import com.subrata.studentmanagement.service.StudentService;
+import com.subrata.studentmanagement.repository.UserAccountRepository;
+import com.subrata.studentmanagement.security.CustomUserDetailsService;
+import com.subrata.studentmanagement.security.SecurityConfig;
+import org.springframework.security.authentication.AuthenticationManager;
 
 import org.junit.jupiter.api.Test;
 
@@ -37,9 +41,28 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(StudentController.class)
-@Import(com.subrata.studentmanagement.exception.GlobalExceptionHandler.class)
+@Import({SecurityConfig.class, com.subrata.studentmanagement.exception.GlobalExceptionHandler.class})
 @WithMockUser(roles = "ADMIN")
 class StudentControllerTest {
+    @org.junit.jupiter.api.BeforeEach
+    void configureAuthenticatedTestAccount() {
+        org.mockito.Mockito.lenient()
+                .when(userAccountRepository.findByLoginId(
+                        org.mockito.ArgumentMatchers.anyString()
+                ))
+                .thenAnswer(invocation -> {
+                    String loginId = invocation.getArgument(0);
+                    com.subrata.studentmanagement.entity.UserAccount account =
+                            new com.subrata.studentmanagement.entity.UserAccount(
+                                    loginId,
+                                    "encoded-test-password",
+                                    com.subrata.studentmanagement.entity.Role.ADMIN
+                            );
+                    account.setEnabled(true);
+                    account.setPasswordChangeRequired(false);
+                    return java.util.Optional.of(account);
+                });
+    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -49,6 +72,15 @@ class StudentControllerTest {
 
     @MockitoBean
     private StudentService studentService;
+
+    @MockitoBean
+    private UserAccountRepository userAccountRepository;
+
+    @MockitoBean
+    private AuthenticationManager authenticationManager;
+
+    @MockitoBean
+    private CustomUserDetailsService customUserDetailsService;
 
     // ============================================================
     // POST - CREATE STUDENT
@@ -510,4 +542,20 @@ class StudentControllerTest {
                 .andExpect(jsonPath("$.message")
                         .value("Student with ID 999 not found"));
     }
-}
+    // ============================================================
+    // SECURITY - GLOBAL STUDENT API IS ADMIN-ONLY
+    // ============================================================
+    @Test
+    @WithMockUser(username = "teacher01", roles = "TEACHER")
+    void teacherCannotAccessGlobalStudentDirectory()
+            throws Exception {
+        mockMvc.perform(get("/api/students"))
+                .andExpect(status().isForbidden());
+    }
+    @Test
+    @WithMockUser(username = "student01", roles = "STUDENT")
+    void studentCannotAccessGlobalStudentDirectory()
+            throws Exception {
+        mockMvc.perform(get("/api/students"))
+                .andExpect(status().isForbidden());
+    }}

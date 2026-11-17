@@ -27,8 +27,13 @@ public class Teacher {
     private String qualification;
     @Column(name = "joining_date")
     private LocalDate joiningDate;
+    // Retained for compatibility with the existing teacher API.
     @Column(nullable = false, length = 100)
     private String department;
+    // Maps the existing V3 teachers.department_id column.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "department_id")
+    private Department departmentRecord;
     @Column(nullable = false)
     private boolean active = true;
     public Teacher() {
@@ -80,6 +85,12 @@ public class Teacher {
     }
     public void setDepartment(String department) {
         this.department = department;
+    }
+    public Department getDepartmentRecord() {
+        return departmentRecord;
+    }
+    public void setDepartmentRecord(Department departmentRecord) {
+        this.departmentRecord = departmentRecord;
     }
     public boolean isActive() {
         return active;
