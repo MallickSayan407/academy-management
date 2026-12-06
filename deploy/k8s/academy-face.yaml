@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: academy-face, labels: { app: academy-face } }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: academy-face } }
+  template:
+    metadata: { labels: { app: academy-face } }
+    spec:
+      containers:
+        - name: face
+          image: REGISTRY/academy-face:latest
+          ports: [{ containerPort: 5001 }]
+          env:
+            - { name: HOST, value: "0.0.0.0" }
+            - { name: PORT, value: "5001" }
+            - name: ACADEMY_FACE_SERVICE_SECRET
+              valueFrom: { secretKeyRef: { name: academy-secrets, key: ACADEMY_FACE_SERVICE_SECRET } }
+          resources:
+            requests: { cpu: "250m", memory: "512Mi" }
+            limits: { cpu: "1", memory: "1Gi" }
+          readinessProbe: { httpGet: { path: /health, port: 5001 }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /health, port: 5001 }, periodSeconds: 10 }
+---
+apiVersion: v1
+kind: Service   # ClusterIP only: the face service must never be public
+metadata: { name: academy-face }
+spec:
+  selector: { app: academy-face }
+  ports: [{ port: 5001, targetPort: 5001 }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: academy-face }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: academy-face }
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 65 } }
