@@ -1,0 +1,81 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: academy-api-config }
+data:
+  SPRING_PROFILES_ACTIVE: "infra"
+  ACADEMY_CACHE_REDIS_ENABLED: "true"
+  REDIS_URL: "redis://redis:6379"
+  ADMISSION_MAX_CONCURRENT: "64"
+  ACADEMY_FACE_SERVICE_URL: "http://academy-face:5001"
+  ACADEMY_METRICS_PUBLIC: "true"   # cluster-internal Prometheus scrape; keep the Service ClusterIP
+---
+# Create the real secret with kubectl, do not commit values:
+# kubectl create secret generic academy-secrets --from-literal=DB_URL=... --from-literal=DB_USERNAME=... \
+#  --from-literal=DB_PASSWORD=... --from-literal=APP_BOOTSTRAP_ADMIN_LOGIN_ID=... --from-literal=APP_BOOTSTRAP_ADMIN_PASSWORD=... \
+#  --from-literal=ACADEMY_FACE_SERVICE_SECRET=... --from-literal=ACADEMY_FACE_ENCRYPTION_KEY_BASE64=...
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: academy-api, labels: { app: academy-api } }
+spec:
+  replicas: 2
+  strategy: { rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } }
+  selector: { matchLabels: { app: academy-api } }
+  template:
+    metadata:
+      labels: { app: academy-api }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /actuator/prometheus
+        prometheus.io/port: "8080"
+    spec:
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: api
+          image: REGISTRY/academy-api:latest   # replace with your registry image
+          ports: [{ containerPort: 8080 }]
+          envFrom:
+            - configMapRef: { name: academy-api-config }
+            - secretRef: { name: academy-secrets }
+          resources:
+            requests: { cpu: "250m", memory: "512Mi" }
+            limits: { cpu: "1", memory: "1Gi" }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: 8080 }
+            periodSeconds: 5
+          lifecycle:
+            preStop: { exec: { command: ["sleep", "10"] } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: academy-api }
+spec:
+  selector: { app: academy-api }
+  ports: [{ port: 80, targetPort: 8080 }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: academy-api }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: academy-api }
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 65 } }
+  behavior:
+    scaleUp: { stabilizationWindowSeconds: 0, policies: [{ type: Pods, value: 2, periodSeconds: 30 }] }
+    scaleDown: { stabilizationWindowSeconds: 300 }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: academy-api }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app: academy-api } }
