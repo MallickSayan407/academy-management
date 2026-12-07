@@ -1,10 +1,8 @@
-# Render Blueprint. Dashboard -> New -> Blueprint -> pick the repo.
-# MySQL is NOT offered by Render: use an external MySQL (Aiven, TiDB Cloud, etc.) and set DB_* below.
-services:
+﻿services:
   - type: web
     name: academy-api
     runtime: docker
-    plan: starter
+    plan: free
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /actuator/health
@@ -12,7 +10,9 @@ services:
     envVars:
       - key: SPRING_PROFILES_ACTIVE
         value: infra
-      - key: DB_URL            # jdbc:mysql://HOST:PORT/DB?sslMode=REQUIRED
+      - key: JAVA_TOOL_OPTIONS
+        value: "-XX:MaxRAMPercentage=65 -XX:+UseSerialGC -Xss512k"
+      - key: DB_URL
         sync: false
       - key: DB_USERNAME
         sync: false
@@ -20,15 +20,15 @@ services:
         sync: false
       - key: APP_BOOTSTRAP_ADMIN_LOGIN_ID
         sync: false
-      - key: APP_BOOTSTRAP_ADMIN_PASSWORD   # >= 12 chars
+      - key: APP_BOOTSTRAP_ADMIN_PASSWORD
         sync: false
-      - key: ACADEMY_FACE_ENCRYPTION_KEY_BASE64   # openssl rand -base64 32  (keep it forever!)
+      - key: ACADEMY_FACE_ENCRYPTION_KEY_BASE64
         sync: false
-      - key: ACADEMY_FACE_SERVICE_URL   # http://academy-face:5001
+      - key: ACADEMY_FACE_SERVICE_URL
         sync: false
       - key: ACADEMY_FACE_SERVICE_SECRET
         fromService:
-          type: pserv
+          type: web
           name: academy-face
           envVarKey: ACADEMY_FACE_SERVICE_SECRET
       - key: ACADEMY_CACHE_REDIS_ENABLED
@@ -38,12 +38,10 @@ services:
           type: keyvalue
           name: academy-cache
           property: connectionString
-
-  # Private service (internal only). Private services need a paid plan.
-  - type: pserv
+  - type: web
     name: academy-face
     runtime: docker
-    plan: starter
+    plan: free
     dockerfilePath: ./face-recognition-service/Dockerfile
     dockerContext: ./face-recognition-service
     envVars:
@@ -53,7 +51,6 @@ services:
         value: 0.0.0.0
       - key: PORT
         value: "5001"
-
   - type: keyvalue
     name: academy-cache
     plan: free
